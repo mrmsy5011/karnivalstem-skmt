@@ -1,0 +1,713 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sistem Karnival STEM SK Mengkabong 2026</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- React & ReactDOM -->
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    
+    <!-- Babel for JSX -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+        
+        :root {
+            --primary: #2563eb;
+            --primary-dark: #1e40af;
+        }
+
+        body { 
+            font-family: 'Plus Jakarta Sans', sans-serif; 
+            background-color: #f8fafc;
+        }
+
+        .glass-nav { 
+            background: rgba(255, 255, 255, 0.85); 
+            backdrop-filter: blur(10px); 
+            -webkit-backdrop-filter: blur(10px);
+        }
+
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+        .card-shadow {
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+            transition: all 0.3s ease;
+        }
+
+        .card-shadow:hover {
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+            transform: translateY(-2px);
+        }
+
+        .animate-fade-in {
+            animation: fadeIn 0.4s ease-out forwards;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <!-- Firebase SDK Compat -->
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
+
+    <script type="text/babel">
+        const { useState, useEffect, useMemo, useCallback } = React;
+
+        // --- FIREBASE INITIALIZATION ---
+        const firebaseConfig = JSON.parse(window.__firebase_config || '{}');
+        const app = !firebase.apps.length ? firebase.initializeApp(firebaseConfig) : firebase.app();
+        const auth = firebase.auth();
+        const db = firebase.firestore();
+        const appId = window.__app_id || 'sk-mengkabong-stem-2026';
+
+        // Helper for Firestore Path
+        const getPublicCollection = (col) => db.collection('artifacts').doc(appId).collection('public').doc('data').collection(col);
+
+        // --- STATIC DATA ---
+        const COMPETITIONS = [
+            { id: 'bridge', title: 'Bridge Building', icon: '🏗️', type: 'Kumpulan' },
+            { id: 'rocket', title: 'Roket Air Sasaran', icon: '🚀', type: 'Kumpulan' },
+            { id: 'quiz', title: 'Kuiz Sains & Matematik', icon: '🧮', type: 'Individu' },
+            { id: 'pbl', title: 'PBL Matematik', icon: '📝', type: 'Kumpulan' }
+        ];
+
+        const CLASSES = [
+            "4 Cyber Smart", "4 Digital Hero", "4 Techno Star",
+            "5 Cyber Smart", "5 Digital Hero", "5 Techno Star",
+            "6 Cyber Smart", "6 Digital Hero", "6 Techno Star"
+        ];
+
+        // --- UI COMPONENTS ---
+        const SectionHeader = ({ title, subtitle }) => (
+            <div className="mb-8">
+                <h2 className="text-2xl font-extrabold text-slate-900 tracking-tight">{title}</h2>
+                {subtitle && <p className="text-slate-500 text-sm">{subtitle}</p>}
+            </div>
+        );
+
+        const LoadingState = () => (
+            <div className="flex flex-col items-center justify-center py-20 text-slate-400">
+                <div className="w-8 h-8 border-4 border-blue-600 border-t-transparent rounded-full animate-spin mb-4"></div>
+                <p className="font-bold text-sm">Menyusun data...</p>
+                <p className="text-[10px] mt-2 opacity-50">Sila pastikan sambungan internet stabil</p>
+            </div>
+        );
+
+        // --- COUNTDOWN COMPONENT ---
+        const CountdownTimer = ({ targetDate }) => {
+            const [timeLeft, setTimeLeft] = useState({ days: 0, hours: 0, mins: 0, secs: 0, expired: false });
+
+            useEffect(() => {
+                if (!targetDate) return;
+                
+                const timer = setInterval(() => {
+                    const now = new Date().getTime();
+                    const distance = new Date(targetDate).getTime() - now;
+
+                    if (distance < 0) {
+                        setTimeLeft({ ...timeLeft, expired: true });
+                        clearInterval(timer);
+                    } else {
+                        setTimeLeft({
+                            days: Math.floor(distance / (1000 * 60 * 60 * 24)),
+                            hours: Math.floor((distance % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60)),
+                            mins: Math.floor((distance % (1000 * 60 * 60)) / (1000 * 60)),
+                            secs: Math.floor((distance % (1000 * 60)) / 1000),
+                            expired: false
+                        });
+                    }
+                }, 1000);
+
+                return () => clearInterval(timer);
+            }, [targetDate]);
+
+            if (!targetDate) return null;
+            if (timeLeft.expired) return (
+                <div className="bg-emerald-500/20 border border-emerald-500/30 p-4 rounded-2xl text-center">
+                    <p className="text-emerald-100 font-bold text-sm uppercase tracking-widest">Karnival Sedang Berlangsung / Tamat</p>
+                </div>
+            );
+
+            return (
+                <div className="grid grid-cols-4 gap-2 md:gap-4">
+                    {[
+                        { label: 'Hari', val: timeLeft.days },
+                        { label: 'Jam', val: timeLeft.hours },
+                        { label: 'Minit', val: timeLeft.mins },
+                        { label: 'Saat', val: timeLeft.secs }
+                    ].map((unit, i) => (
+                        <div key={i} className="bg-white/10 backdrop-blur-md rounded-2xl p-3 text-center border border-white/10">
+                            <div className="text-xl md:text-3xl font-black">{String(unit.val).padStart(2, '0')}</div>
+                            <div className="text-[9px] md:text-[10px] font-bold uppercase opacity-60">{unit.label}</div>
+                        </div>
+                    ))}
+                </div>
+            );
+        };
+
+        // --- MAIN APP ---
+        const App = () => {
+            const [activeTab, setActiveTab] = useState('dashboard');
+            const [user, setUser] = useState(null);
+            const [isAdmin, setIsAdmin] = useState(false);
+            const [isTeacher, setIsTeacher] = useState(false);
+            const [data, setData] = useState({ registrations: [], winners: [], info: [], settings: {} });
+            const [loading, setLoading] = useState(true);
+
+            // Auth Effect
+            useEffect(() => {
+                const initAuth = async () => {
+                    try {
+                        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                            await auth.signInWithCustomToken(__initial_auth_token);
+                        } else {
+                            await auth.signInAnonymously();
+                        }
+                    } catch (err) {
+                        console.error("Auth error:", err);
+                        setLoading(false);
+                    }
+                };
+
+                initAuth();
+                const unsubscribe = auth.onAuthStateChanged((u) => {
+                    setUser(u);
+                });
+                return () => unsubscribe();
+            }, []);
+
+            // Data Fetching Effect
+            useEffect(() => {
+                if (!user) return;
+                
+                let isMounted = true;
+                const collectionsToFetch = ['registrations', 'winners', 'info', 'settings'];
+                let loadedCount = 0;
+
+                const checkLoadingFinished = () => {
+                    loadedCount++;
+                    if (loadedCount >= collectionsToFetch.length) {
+                        if (isMounted) setLoading(false);
+                    }
+                };
+
+                const unsubscribes = collectionsToFetch.map(colName => {
+                    return getPublicCollection(colName).onSnapshot(
+                        (snapshot) => {
+                            if (colName === 'settings') {
+                                const settingsDoc = snapshot.docs.find(d => d.id === 'general');
+                                setData(prev => ({ ...prev, settings: settingsDoc ? settingsDoc.data() : {} }));
+                            } else {
+                                const items = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                                setData(prev => ({ ...prev, [colName]: items }));
+                            }
+                            if (loading) checkLoadingFinished();
+                        },
+                        (error) => {
+                            console.error(`Error loading ${colName}:`, error);
+                            if (loading) checkLoadingFinished();
+                        }
+                    );
+                });
+
+                const timer = setTimeout(() => {
+                    if (loading && isMounted) setLoading(false);
+                }, 5000);
+
+                return () => {
+                    isMounted = false;
+                    unsubscribes.forEach(unsub => unsub());
+                    clearTimeout(timer);
+                };
+            }, [user]);
+
+            const handleDelete = async (col, id) => {
+                if (window.confirm("Padam data ini secara kekal?")) {
+                    try {
+                        await getPublicCollection(col).doc(id).delete();
+                    } catch (err) {
+                        alert("Gagal memadam.");
+                    }
+                }
+            };
+
+            const eventDate = data.settings?.eventDate || "2026-05-12T08:00:00";
+
+            return (
+                <div className="min-h-screen flex flex-col">
+                    <nav className="glass-nav sticky top-0 z-50 border-b border-slate-200 px-4 py-2">
+                        <div className="max-w-7xl mx-auto flex justify-between items-center">
+                            <div className="flex items-center gap-3 cursor-pointer" onClick={() => setActiveTab('dashboard')}>
+                                <div className="bg-blue-600 w-10 h-10 rounded-xl flex items-center justify-center text-white shadow-lg shadow-blue-200">
+                                    <span className="text-xl">🧬</span>
+                                </div>
+                                <div className="hidden sm:block">
+                                    <h1 className="text-[10px] font-black text-blue-600 uppercase tracking-widest leading-none">SK Mengkabong</h1>
+                                    <h2 className="text-base font-extrabold text-slate-800 tracking-tight">STEM 2026</h2>
+                                </div>
+                            </div>
+                            
+                            <div className="flex gap-1 overflow-x-auto no-scrollbar py-1">
+                                {[
+                                    { id: 'dashboard', label: 'Utama' },
+                                    { id: 'registration', label: 'Daftar' },
+                                    { id: 'participants', label: 'Peserta' },
+                                    { id: 'winners', label: 'Keputusan' },
+                                    { id: 'info', label: 'Info' },
+                                    { id: 'admin', label: 'Admin' }
+                                ].map(tab => (
+                                    <button 
+                                        key={tab.id}
+                                        onClick={() => setActiveTab(tab.id)}
+                                        className={`px-4 py-2 rounded-xl text-xs font-bold transition-all whitespace-nowrap ${
+                                            activeTab === tab.id 
+                                            ? 'bg-blue-600 text-white shadow-md shadow-blue-100' 
+                                            : 'text-slate-600 hover:bg-slate-100'
+                                        }`}
+                                    >
+                                        {tab.label}
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+                    </nav>
+
+                    <main className="flex-grow max-w-7xl mx-auto w-full p-4 md:p-8">
+                        {loading ? <LoadingState /> : (
+                            <div className="animate-fade-in">
+                                {activeTab === 'dashboard' && <Dashboard setActiveTab={setActiveTab} eventDate={eventDate} />}
+                                {activeTab === 'registration' && (
+                                    isTeacher ? <RegistrationForm /> : <LoginGate type="guru" onSuccess={() => setIsTeacher(true)} />
+                                )}
+                                {activeTab === 'participants' && <ParticipantsList registrations={data.registrations} />}
+                                {activeTab === 'winners' && <WinnersView winners={data.winners} />}
+                                {activeTab === 'info' && <InfoPanduan infoList={data.info} />}
+                                {activeTab === 'admin' && (
+                                    isAdmin ? <AdminPanel data={data} handleDelete={handleDelete} /> : <LoginGate type="admin" onSuccess={() => setIsAdmin(true)} />
+                                )}
+                            </div>
+                        )}
+                    </main>
+
+                    <footer className="bg-white border-t border-slate-100 py-10 text-center">
+                        <p className="text-slate-400 text-[11px] font-bold uppercase tracking-widest mb-1">Unit Kurikulum & Panitia STEM</p>
+                        <p className="text-slate-500 text-xs font-medium">© 2026 SK Mengkabong, Tuaran. Hak Cipta Terpelihara.</p>
+                    </footer>
+                </div>
+            );
+        };
+
+        const Dashboard = ({ setActiveTab, eventDate }) => {
+            const formattedDate = new Date(eventDate).toLocaleDateString('ms-MY', { day: 'numeric', month: 'long', year: 'numeric' });
+
+            return (
+                <div className="space-y-10">
+                    <div className="bg-gradient-to-br from-blue-600 via-blue-700 to-indigo-900 rounded-[2.5rem] p-8 md:p-14 text-white shadow-2xl relative overflow-hidden">
+                        <div className="absolute top-0 right-0 w-64 h-64 bg-white/10 rounded-full -mr-20 -mt-20 blur-3xl"></div>
+                        <div className="relative z-10 flex flex-col lg:flex-row gap-10 items-center">
+                            <div className="flex-1">
+                                <span className="bg-white/20 px-4 py-1.5 rounded-full text-[10px] font-black tracking-widest uppercase mb-6 inline-block backdrop-blur-md">
+                                    {formattedDate}
+                                </span>
+                                <h1 className="text-4xl md:text-6xl font-black mb-4 leading-[1.1]">INSPIRASI TEKNOLOGI,<br/>MEMBINA <span className="text-blue-300">MASA HADAPAN.</span></h1>
+                                <p className="text-blue-100 text-sm md:text-base max-w-xl mb-8 leading-relaxed font-medium">
+                                    Selamat datang ke portal rasmi Karnival STEM SK Mengkabong. Daftarkan kumpulan anda dan tunjukkan bakat inovasi anda hari ini!
+                                </p>
+                                <div className="flex flex-wrap gap-4">
+                                    <button onClick={() => setActiveTab('registration')} className="bg-white text-blue-700 px-8 py-4 rounded-2xl font-black text-sm shadow-xl hover:bg-blue-50 transition-all">
+                                        Daftar Sekarang
+                                    </button>
+                                    <button onClick={() => setActiveTab('info')} className="bg-blue-800/40 border border-white/20 px-8 py-4 rounded-2xl font-black text-sm hover:bg-blue-800/60 transition-all backdrop-blur-md">
+                                        Panduan Teknikal
+                                    </button>
+                                </div>
+                            </div>
+                            <div className="w-full lg:w-auto">
+                                <div className="bg-white/5 border border-white/10 backdrop-blur-xl p-8 rounded-[2rem] shadow-inner">
+                                    <h3 className="text-center text-[10px] font-black uppercase tracking-[0.2em] mb-4 text-blue-200">Countdown Acara Utama</h3>
+                                    <CountdownTimer targetDate={eventDate} />
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div>
+                        <SectionHeader title="Kategori Pertandingan" subtitle="Pilih cabaran yang sesuai dengan minat anda" />
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+                            {COMPETITIONS.map(c => (
+                                <div key={c.id} className="bg-white p-8 rounded-[2rem] border border-slate-100 card-shadow">
+                                    <div className="text-4xl mb-4">{c.icon}</div>
+                                    <h3 className="font-extrabold text-slate-800 text-lg mb-1">{c.title}</h3>
+                                    <p className="text-blue-600 text-[10px] font-black uppercase tracking-wider">Kategori: {c.type}</p>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        const RegistrationForm = () => {
+            const [form, setForm] = useState({ comp: '', class: '', members: [''] });
+            const [submitting, setSubmitting] = useState(false);
+
+            const handleSubmit = async (e) => {
+                e.preventDefault();
+                if (!form.comp || !form.class || !form.members[0]) return alert("Sila lengkapkan semua maklumat wajib!");
+                
+                setSubmitting(true);
+                try {
+                    await getPublicCollection('registrations').add({
+                        ...form,
+                        members: form.members.filter(m => m.trim() !== ''),
+                        createdAt: firebase.firestore.FieldValue.serverTimestamp()
+                    });
+                    alert("Pendaftaran berjaya dihantar!");
+                    setForm({ comp: '', class: '', members: [''] });
+                } catch (err) {
+                    alert("Ralat sistem. Sila cuba lagi.");
+                } finally {
+                    setSubmitting(false);
+                }
+            };
+
+            const updateMember = (val, idx) => {
+                const newM = [...form.members];
+                newM[idx] = val.toUpperCase();
+                setForm({ ...form, members: newM });
+            };
+
+            return (
+                <div className="max-w-2xl mx-auto">
+                    <SectionHeader title="Pendaftaran Peserta" subtitle="Isi maklumat mengikut kategori pertandingan" />
+                    <form onSubmit={handleSubmit} className="bg-white p-8 md:p-10 rounded-[2.5rem] border border-slate-100 shadow-xl space-y-6">
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div className="space-y-1.5">
+                                <label className="text-xs font-black text-slate-400 uppercase ml-1">Pertandingan</label>
+                                <select className="w-full p-4 bg-slate-50 border-none rounded-2xl text-sm font-bold focus:ring-2 focus:ring-blue-500 appearance-none" value={form.comp} onChange={e => setForm({...form, comp: e.target.value})}>
+                                    <option value="">-- Pilih --</option>
+                                    {COMPETITIONS.map(c => <option key={c.id} value={c.id}>{c.title}</option>)}
+                                </select>
+                            </div>
+                            <div className="space-y-1.5">
+                                <label className="text-xs font-black text-slate-400 uppercase ml-1">Kelas</label>
+                                <select className="w-full p-4 bg-slate-50 border-none rounded-2xl text-sm font-bold focus:ring-2 focus:ring-blue-500 appearance-none" value={form.class} onChange={e => setForm({...form, class: e.target.value})}>
+                                    <option value="">-- Pilih --</option>
+                                    {CLASSES.map(c => <option key={c} value={c}>{c}</option>)}
+                                </select>
+                            </div>
+                        </div>
+
+                        <div className="space-y-3">
+                            <label className="text-xs font-black text-slate-400 uppercase ml-1">Nama Peserta</label>
+                            {form.members.map((m, i) => (
+                                <div key={i} className="flex gap-2">
+                                    <input 
+                                        className="w-full p-4 bg-slate-50 border-none rounded-2xl text-sm font-bold focus:ring-2 focus:ring-blue-500" 
+                                        placeholder={`Nama Murid ${i+1}`}
+                                        value={m}
+                                        onChange={e => updateMember(e.target.value, i)}
+                                    />
+                                    {i > 0 && (
+                                        <button 
+                                            type="button" 
+                                            onClick={() => setForm({...form, members: form.members.filter((_, idx) => idx !== i)})}
+                                            className="bg-red-50 text-red-500 px-4 rounded-2xl hover:bg-red-100 transition-all"
+                                        >
+                                            ✕
+                                        </button>
+                                    )}
+                                </div>
+                            ))}
+                            {form.members.length < 3 && (
+                                <button 
+                                    type="button"
+                                    onClick={() => setForm({...form, members: [...form.members, '']})}
+                                    className="text-blue-600 text-xs font-black p-2 hover:bg-blue-50 rounded-lg transition-all"
+                                >
+                                    + Tambah Ahli
+                                </button>
+                            )}
+                        </div>
+
+                        <button 
+                            disabled={submitting}
+                            className="w-full bg-blue-600 text-white py-5 rounded-[1.5rem] font-black text-sm shadow-xl shadow-blue-100 hover:bg-blue-700 disabled:bg-slate-300 transition-all"
+                        >
+                            {submitting ? 'Menghantar...' : 'Hantar Pendaftaran'}
+                        </button>
+                    </form>
+                </div>
+            );
+        };
+
+        const ParticipantsList = ({ registrations }) => (
+            <div className="space-y-8">
+                <SectionHeader title="Senarai Peserta" subtitle={`${registrations.length} penyertaan diterima`} />
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+                    {registrations.length > 0 ? registrations.map(r => (
+                        <div key={r.id} className="bg-white p-6 rounded-[2rem] border border-slate-100 card-shadow">
+                            <div className="flex justify-between items-start mb-4">
+                                <span className="bg-blue-50 text-blue-600 text-[10px] font-black uppercase px-3 py-1 rounded-full">
+                                    {COMPETITIONS.find(c => c.id === r.comp)?.title || r.comp}
+                                </span>
+                                <span className="text-slate-400 text-[10px] font-extrabold uppercase">{r.class}</span>
+                            </div>
+                            <div className="space-y-1.5">
+                                {r.members.map((m, i) => (
+                                    <div key={i} className="text-sm font-bold text-slate-700 flex items-center gap-2">
+                                        <div className="w-1.5 h-1.5 rounded-full bg-blue-400"></div>
+                                        {m}
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+                    )) : (
+                        <div className="col-span-full py-10 text-center text-slate-400 font-bold italic">Belum ada penyertaan.</div>
+                    )}
+                </div>
+            </div>
+        );
+
+        const WinnersView = ({ winners }) => (
+            <div className="space-y-12">
+                <SectionHeader title="Papan Pemenang" subtitle="Keputusan rasmi Karnival STEM" />
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+                    {[1, 2, 3].map(rank => (
+                        <div key={rank} className={`bg-white p-8 rounded-[3rem] border relative ${rank === 1 ? 'border-amber-200 shadow-xl shadow-amber-50 ring-2 ring-amber-100' : 'border-slate-100 shadow-sm'}`}>
+                            <div className={`absolute -top-6 left-1/2 -translate-x-1/2 w-12 h-12 rounded-2xl flex items-center justify-center text-xl shadow-lg ${
+                                rank === 1 ? 'bg-amber-400 text-amber-900' : rank === 2 ? 'bg-slate-300 text-slate-700' : 'bg-orange-300 text-orange-900'
+                            }`}>
+                                {rank === 1 ? '🥇' : rank === 2 ? '🥈' : '🥉'}
+                            </div>
+                            <div className="text-center mt-6 mb-8">
+                                <h3 className="text-xl font-black text-slate-800 tracking-tight">Tempat #{rank}</h3>
+                            </div>
+                            <div className="space-y-4">
+                                {winners.filter(w => w.rank === rank).map((w, i) => (
+                                    <div key={i} className="bg-slate-50 p-4 rounded-2xl border border-white">
+                                        <div className="font-extrabold text-slate-800 text-sm leading-tight mb-1">{w.name}</div>
+                                        <div className="text-[10px] font-black text-blue-500 uppercase tracking-wider">{w.comp} • {w.class}</div>
+                                    </div>
+                                ))}
+                                {winners.filter(w => w.rank === rank).length === 0 && <div className="text-center py-4 text-slate-300 font-bold italic text-xs">Akan datang</div>}
+                            </div>
+                        </div>
+                    ))}
+                </div>
+            </div>
+        );
+
+        const InfoPanduan = ({ infoList }) => (
+            <div className="space-y-8">
+                <SectionHeader title="Panduan & Info" subtitle="Maklumat penting untuk semua peserta" />
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    {infoList.map(item => (
+                        <div key={item.id} className="bg-white p-8 rounded-[2.5rem] border border-slate-100 card-shadow flex flex-col h-full">
+                            <div className="flex justify-between items-start mb-4">
+                                <h3 className="text-xl font-black text-slate-800 leading-tight">{item.title}</h3>
+                                <span className="bg-emerald-50 text-emerald-600 text-[10px] font-black px-3 py-1 rounded-full uppercase">{item.category}</span>
+                            </div>
+                            <p className="text-sm text-slate-500 leading-relaxed font-medium mb-8 whitespace-pre-line flex-grow">{item.description}</p>
+                            {item.link && (
+                                <a href={item.link} target="_blank" className="bg-slate-900 text-white py-4 rounded-2xl text-center text-xs font-black hover:bg-black transition-all shadow-lg">Muat Turun</a>
+                            )}
+                        </div>
+                    ))}
+                    {infoList.length === 0 && <div className="col-span-full py-10 text-center text-slate-400 font-bold italic">Tiada maklumat dimuat naik.</div>}
+                </div>
+            </div>
+        );
+
+        const LoginGate = ({ type, onSuccess }) => {
+            const [u, setU] = useState('');
+            const [p, setP] = useState('');
+            const handleSubmit = (e) => {
+                e.preventDefault();
+                if (type === 'admin') {
+                    if (u === 'XBA4330' && p === 'XBA4330') onSuccess();
+                    else alert("Kredential Admin Salah!");
+                } else {
+                    if (u === 'SKMT4330' && p === '123456') onSuccess();
+                    else alert("Kredential Guru Salah!");
+                }
+            };
+            return (
+                <div className="max-w-md mx-auto bg-white p-10 rounded-[3rem] shadow-2xl border border-slate-100 text-center">
+                    <div className="w-16 h-16 bg-blue-50 text-blue-600 rounded-2xl flex items-center justify-center text-2xl mx-auto mb-6">🔑</div>
+                    <h2 className="text-2xl font-black text-slate-800 mb-2 uppercase tracking-tight">Log Masuk {type}</h2>
+                    <form onSubmit={handleSubmit} className="space-y-4">
+                        <input className="w-full p-4 bg-slate-50 border-none rounded-2xl text-sm font-bold focus:ring-2 focus:ring-blue-500" placeholder="ID Pengguna" value={u} onChange={e => setU(e.target.value)} />
+                        <input className="w-full p-4 bg-slate-50 border-none rounded-2xl text-sm font-bold focus:ring-2 focus:ring-blue-500" type="password" placeholder="Kata Laluan" value={p} onChange={e => setP(e.target.value)} />
+                        <button className="w-full bg-slate-900 text-white py-4 rounded-2xl font-black text-sm shadow-xl hover:bg-black transition-all">Sahkan</button>
+                    </form>
+                </div>
+            );
+        };
+
+        const AdminPanel = ({ data, handleDelete }) => {
+            const [tab, setTab] = useState('reg');
+            const [editingId, setEditingId] = useState(null);
+            const [infoF, setInfoF] = useState({ title: '', category: 'Tahap 2', description: '', link: '' });
+            const [winF, setWinF] = useState({ name: '', comp: 'bridge', class: CLASSES[0], rank: 1 });
+            const [settingsF, setSettingsF] = useState({ eventDate: data.settings?.eventDate || "2026-05-12T08:00" });
+
+            const saveInfo = async () => {
+                if (!infoF.title) return alert("Sila masukkan tajuk!");
+                try {
+                    if (editingId) {
+                        await getPublicCollection('info').doc(editingId).update(infoF);
+                        alert("Maklumat dikemaskini!");
+                    } else {
+                        await getPublicCollection('info').add(infoF);
+                        alert("Berjaya disimpan!");
+                    }
+                    setInfoF({ title: '', category: 'Tahap 2', description: '', link: '' });
+                    setEditingId(null);
+                } catch(e) { alert("Ralat!"); }
+            };
+
+            const editInfo = (item) => {
+                setEditingId(item.id);
+                setInfoF({
+                    title: item.title,
+                    category: item.category,
+                    description: item.description,
+                    link: item.link || ''
+                });
+            };
+
+            const saveWin = async () => {
+                if (!winF.name) return;
+                try {
+                    await getPublicCollection('winners').add(winF);
+                    alert("Pemenang diumumkan!");
+                } catch(e) { alert("Ralat!"); }
+            };
+
+            const saveSettings = async () => {
+                try {
+                    await getPublicCollection('settings').doc('general').set(settingsF);
+                    alert("Tetapan tarikh dikemaskini!");
+                } catch(e) { alert("Gagal mengemaskini tetapan."); }
+            };
+
+            return (
+                <div className="space-y-8">
+                    <SectionHeader title="Panel Kawalan" subtitle="Uruskan semua data karnival di sini" />
+                    <div className="flex gap-2 bg-white p-2 rounded-2xl border border-slate-100 shadow-sm overflow-x-auto no-scrollbar">
+                        <button onClick={() => setTab('reg')} className={`px-6 py-3 rounded-xl text-xs font-black transition-all ${tab === 'reg' ? 'bg-blue-600 text-white' : 'hover:bg-slate-50'}`}>Pendaftaran</button>
+                        <button onClick={() => setTab('info')} className={`px-6 py-3 rounded-xl text-xs font-black transition-all ${tab === 'info' ? 'bg-blue-600 text-white' : 'hover:bg-slate-50'}`}>Urus Info</button>
+                        <button onClick={() => setTab('win')} className={`px-6 py-3 rounded-xl text-xs font-black transition-all ${tab === 'win' ? 'bg-blue-600 text-white' : 'hover:bg-slate-50'}`}>Keputusan</button>
+                        <button onClick={() => setTab('settings')} className={`px-6 py-3 rounded-xl text-xs font-black transition-all ${tab === 'settings' ? 'bg-blue-600 text-white' : 'hover:bg-slate-50'}`}>Tetapan</button>
+                    </div>
+
+                    <div className="bg-white p-8 rounded-[2.5rem] border border-slate-100 shadow-sm">
+                        {tab === 'reg' && (
+                            <div className="space-y-4">
+                                {data.registrations.map(r => (
+                                    <div key={r.id} className="flex justify-between items-center border-b border-slate-50 py-4 last:border-0">
+                                        <div>
+                                            <div className="text-sm font-black text-slate-800">{r.members.join(", ")}</div>
+                                            <div className="text-[10px] font-black text-blue-500 uppercase">{r.comp} • {r.class}</div>
+                                        </div>
+                                        <button onClick={() => handleDelete('registrations', r.id)} className="text-red-500 p-2 hover:bg-red-50 rounded-xl transition-all">🗑️</button>
+                                    </div>
+                                ))}
+                                {data.registrations.length === 0 && <p className="text-slate-400 italic text-center py-4">Tiada pendaftaran.</p>}
+                            </div>
+                        )}
+                        {tab === 'info' && (
+                            <div className="grid grid-cols-1 lg:grid-cols-2 gap-10">
+                                <div className="space-y-4">
+                                    <h4 className="text-sm font-black text-slate-800 mb-4">{editingId ? 'Kemaskini Info' : 'Tambah Info Baru'}</h4>
+                                    <input className="w-full p-4 bg-slate-50 border-none rounded-2xl text-sm font-bold" placeholder="Tajuk Info" value={infoF.title} onChange={e => setInfoF({...infoF, title: e.target.value})} />
+                                    <select className="w-full p-4 bg-slate-50 border-none rounded-2xl text-sm font-bold" value={infoF.category} onChange={e => setInfoF({...infoF, category: e.target.value})}>
+                                        <option value="Tahap 1">Tahap 1</option>
+                                        <option value="Tahap 2">Tahap 2</option>
+                                        <option value="Umum">Umum</option>
+                                    </select>
+                                    <textarea className="w-full p-4 bg-slate-50 border-none rounded-2xl text-sm font-bold" placeholder="Penerangan" rows="4" value={infoF.description} onChange={e => setInfoF({...infoF, description: e.target.value})} />
+                                    <input className="w-full p-4 bg-slate-50 border-none rounded-2xl text-sm font-bold" placeholder="Link (PDF/Drive)" value={infoF.link} onChange={e => setInfoF({...infoF, link: e.target.value})} />
+                                    <div className="flex gap-2">
+                                        <button onClick={saveInfo} className="bg-blue-600 text-white px-8 py-4 rounded-2xl font-black text-sm shadow-lg flex-grow">
+                                            {editingId ? 'Kemaskini' : 'Simpan Info'}
+                                        </button>
+                                        {editingId && (
+                                            <button onClick={() => {setEditingId(null); setInfoF({title:'', category:'Tahap 2', description:'', link:''})}} className="bg-slate-200 text-slate-600 px-6 py-4 rounded-2xl font-black text-sm">
+                                                Batal
+                                            </button>
+                                        )}
+                                    </div>
+                                </div>
+                                <div className="space-y-4">
+                                    <h4 className="text-sm font-black text-slate-800 mb-4">Senarai Info</h4>
+                                    <div className="max-h-[500px] overflow-y-auto pr-2 space-y-3">
+                                        {data.info.map(item => (
+                                            <div key={item.id} className="bg-slate-50 p-4 rounded-2xl border border-slate-100 flex justify-between items-center">
+                                                <div>
+                                                    <div className="text-xs font-black text-slate-800">{item.title}</div>
+                                                    <div className="text-[10px] text-slate-500 uppercase">{item.category}</div>
+                                                </div>
+                                                <div className="flex gap-1">
+                                                    <button onClick={() => editInfo(item)} className="p-2 text-blue-500 hover:bg-blue-100 rounded-lg">✏️</button>
+                                                    <button onClick={() => handleDelete('info', item.id)} className="p-2 text-red-500 hover:bg-red-100 rounded-lg">🗑️</button>
+                                                </div>
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+                        {tab === 'win' && (
+                            <div className="space-y-4 max-w-xl">
+                                <input className="w-full p-4 bg-slate-50 border-none rounded-2xl text-sm font-bold" placeholder="Nama Pemenang" value={winF.name} onChange={e => setWinF({...winF, name: e.target.value.toUpperCase()})} />
+                                <select className="w-full p-4 bg-slate-50 border-none rounded-2xl text-sm font-bold" value={winF.comp} onChange={e => setWinF({...winF, comp: e.target.value})}>
+                                    {COMPETITIONS.map(c => <option key={c.id} value={c.id}>{c.title}</option>)}
+                                </select>
+                                <select className="w-full p-4 bg-slate-50 border-none rounded-2xl text-sm font-bold" value={winF.rank} onChange={e => setWinF({...winF, rank: parseInt(e.target.value)})}>
+                                    {[1, 2, 3].map(r => <option key={r} value={r}>No. {r}</option>)}
+                                </select>
+                                <button onClick={saveWin} className="bg-emerald-600 text-white px-8 py-4 rounded-2xl font-black text-sm shadow-lg">Umumkan</button>
+                            </div>
+                        )}
+                        {tab === 'settings' && (
+                            <div className="space-y-6 max-w-xl">
+                                <div className="space-y-2">
+                                    <label className="text-xs font-black text-slate-400 uppercase ml-1">Tarikh & Masa Pertandingan</label>
+                                    <input 
+                                        type="datetime-local" 
+                                        className="w-full p-4 bg-slate-50 border-none rounded-2xl text-sm font-bold focus:ring-2 focus:ring-blue-500" 
+                                        value={settingsF.eventDate} 
+                                        onChange={e => setSettingsF({...settingsF, eventDate: e.target.value})} 
+                                    />
+                                    <p className="text-[10px] text-slate-400 ml-1 italic">Tarikh ini akan menentukan paparan tarikh utama dan countdown di Dashboard.</p>
+                                </div>
+                                <button onClick={saveSettings} className="w-full bg-slate-900 text-white py-4 rounded-2xl font-black text-sm shadow-lg hover:bg-black transition-all">Simpan Tetapan Tarikh</button>
+                            </div>
+                        )}
+                    </div>
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
